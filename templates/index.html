@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sentiment Analysis NLP API</title>
+  <style>
+    :root {
+      --paper: #f3efe6;
+      --ink: #1c1917;
+      --muted: #57534e;
+      --line: #d6d3d1;
+      --card: #fffcf7;
+      --teal: #0f766e;
+      --pos: #047857;
+      --neg: #b91c1c;
+      --neu: #57534e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+    }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 40px 20px 72px; }
+    header h1 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 2.1rem;
+      font-weight: 600;
+      margin: 0 0 8px;
+    }
+    header p { margin: 0; color: var(--muted); max-width: 42rem; line-height: 1.5; }
+    .badge {
+      display: inline-block;
+      margin-bottom: 16px;
+      font-size: 0.75rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--teal);
+      font-weight: 700;
+    }
+    .grid { display: grid; gap: 20px; margin-top: 28px; }
+    @media (min-width: 800px) {
+      .grid { grid-template-columns: 1.2fr 0.8fr; align-items: start; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 140px;
+      resize: vertical;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font: inherit;
+      background: #fff;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    button, .chip {
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 16px;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.primary { background: var(--ink); color: #fff; }
+    button.primary:disabled { opacity: 0.5; cursor: wait; }
+    .chip { background: #e7e5e4; color: var(--ink); font-size: 0.85rem; }
+    .result h2 { margin: 0 0 8px; font-size: 1.1rem; }
+    .label {
+      font-size: 1.6rem;
+      font-family: Georgia, serif;
+      text-transform: capitalize;
+      margin: 4px 0 16px;
+    }
+    .label.positive { color: var(--pos); }
+    .label.negative { color: var(--neg); }
+    .label.neutral { color: var(--neu); }
+    .bar-row { display: grid; grid-template-columns: 88px 1fr 48px; gap: 8px; align-items: center; margin: 8px 0; font-size: 0.9rem; }
+    .track { height: 8px; background: #e7e5e4; border-radius: 99px; overflow: hidden; }
+    .fill { height: 100%; width: 0; border-radius: 99px; transition: width 0.35s ease; }
+    .fill.positive { background: var(--pos); }
+    .fill.negative { background: var(--neg); }
+    .fill.neutral { background: var(--neu); }
+    .error { color: var(--neg); font-size: 0.9rem; margin-top: 10px; }
+    .meta { color: var(--muted); font-size: 0.8rem; margin-top: 16px; word-break: break-all; }
+    code { font-size: 0.82rem; background: #e7e5e4; padding: 2px 6px; border-radius: 4px; }
+    pre {
+      background: #1c1917;
+      color: #f5f5f4;
+      padding: 14px;
+      border-radius: 10px;
+      overflow: auto;
+      font-size: 0.78rem;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="badge">PyTorch · Transformers · Django REST</div>
+      <h1>Sentiment Analysis NLP API</h1>
+      <p>
+        Classify text as positive, negative, or neutral with a transformer model.
+        Try the demo, or POST JSON to <code>/api/v1/analyze/</code>.
+      </p>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <textarea id="text" placeholder="Type a review, tweet, or support message…">The new release is slow and the docs are confusing.</textarea>
+        <div class="row">
+          <button class="primary" id="run" type="button">Analyze</button>
+          <button class="chip" type="button" data-sample="I absolutely love this — shipping was fast and the quality is excellent.">Positive</button>
+          <button class="chip" type="button" data-sample="The new release is slow and the docs are confusing.">Negative</button>
+          <button class="chip" type="button" data-sample="The package arrived on Tuesday as scheduled.">Neutral</button>
+        </div>
+        <p class="error" id="error" hidden></p>
+      </section>
+
+      <aside class="card result">
+        <h2>Prediction</h2>
+        <div class="label" id="label">—</div>
+        <div id="bars"></div>
+        <p class="meta" id="meta">Waiting for input.</p>
+      </aside>
+    </div>
+
+    <section class="card" style="margin-top:20px">
+      <h2 style="margin-top:0;font-size:1.05rem">cURL</h2>
+      <pre>curl -s -X POST http://127.0.0.1:8000/api/v1/analyze/ \
+  -H "Content-Type: application/json" \
+  -d "{\"text\": \"The new release is slow and the docs are confusing.\"}"</pre>
+    </section>
+  </div>
+  <script>
+    const textEl = document.getElementById("text");
+    const runEl = document.getElementById("run");
+    const errorEl = document.getElementById("error");
+    const labelEl = document.getElementById("label");
+    const barsEl = document.getElementById("bars");
+    const metaEl = document.getElementById("meta");
+    const order = ["positive", "negative", "neutral"];
+
+    document.querySelectorAll("[data-sample]").forEach((btn) => {
+      btn.addEventListener("click", () => { textEl.value = btn.dataset.sample; });
+    });
+
+    function render(data) {
+      labelEl.textContent = data.label;
+      labelEl.className = "label " + data.label;
+      barsEl.innerHTML = order.map((key) => {
+        const pct = Math.round((data.scores[key] || 0) * 100);
+        return `<div class="bar-row"><span>${key}</span><div class="track"><div class="fill ${key}" style="width:${pct}%"></div></div><span>${pct}%</span></div>`;
+      }).join("");
+      metaEl.textContent = `confidence ${data.confidence} · ${data.model}`;
+    }
+
+    async function analyze() {
+      errorEl.hidden = true;
+      runEl.disabled = true;
+      try {
+        const res = await fetch("/api/v1/analyze/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: textEl.value }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const msg = data.detail || (data.text && data.text[0]) || (data.texts && data.texts[0]) || "Request failed";
+          throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+        }
+        render(data);
+      } catch (err) {
+        errorEl.hidden = false;
+        errorEl.textContent = err.message;
+      } finally {
+        runEl.disabled = false;
+      }
+    }
+
+    runEl.addEventListener("click", analyze);
+  </script>
+</body>
+</html>
